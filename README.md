@@ -20,6 +20,31 @@ Use para gravar o vídeo de 30s da demo e testar o produto. Não divulgue esses 
 
 Os dados ficam em `data/db.json` (criado no primeiro start). Para zerar tudo, apague a pasta `data/`.
 
+## Publicar (link permanente)
+
+Repositório: <https://github.com/base42site/fechaluno>
+
+**Render (1 clique, recomendado):**
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/base42site/fechaluno)
+
+O `render.yaml` já configura tudo: serviço Node, disco persistente em `/app/data` (para não perder os leads), `SESSION_SECRET` gerado automaticamente e `ACCESS_CODE` pedido na tela de criação. O blueprint usa o plano Starter (US$ 7/mês) porque o disco persistente não existe no plano free. Para testar de graça, troque `plan: starter` por `plan: free` e apague o bloco `disk:` — só lembre que sem disco os dados somem a cada deploy/restart.
+
+**Qualquer host com Docker (VPS, Railway, Fly, Koyeb):**
+
+```bash
+docker build -t fechaluno .
+docker run -d --name fechaluno -p 3000:3000 \
+  -v fechaluno-data:/app/data \
+  -e SESSION_SECRET=troque-por-uma-frase-longa \
+  -e ACCESS_CODE=FUNDADOR20 \
+  fechaluno
+```
+
+Coloque nginx/Caddy na frente para HTTPS.
+
+Depois de publicado, atualize `public/config.js` com `checkoutUrl` e `whatsapp` e faça commit + push.
+
 ## O que está pronto
 
 - Landing page em PT-BR: dor → como funciona → recursos → preço (R$ 97/ano, lote fundador de 20 vagas) → garantia 7 dias → FAQ → CTA.
