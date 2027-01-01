@@ -97,6 +97,7 @@
 
     <div class="section-title">
       <h2>Seus leads</h2>
+      <a class="btn btn-ghost btn-sm" href="/api/leads.csv" download>Exportar CSV</a>
     </div>
     <div class="funnel-tabs" id="funnelTabs" role="tablist" aria-label="Filtrar por etapa"></div>
     <div class="leads" id="leads"></div>
@@ -248,6 +249,26 @@
         </div>
         <button class="btn btn-ink btn-block" type="submit" id="settingsSaveBtn">Salvar configurações</button>
       </form>
+
+      <div class="pwd-box">
+        <h3>Alterar senha</h3>
+        <p class="hint">Mínimo 6 caracteres.</p>
+        <div class="form-error" id="pwdError" role="alert"></div>
+        <p class="pwd-ok" id="pwdOk" hidden>Senha alterada com sucesso.</p>
+        <form id="pwdForm" novalidate>
+          <div class="form-row">
+            <div class="field">
+              <label for="pwdCurrent">Senha atual</label>
+              <input class="input" id="pwdCurrent" type="password" autocomplete="current-password" placeholder="Sua senha de hoje">
+            </div>
+            <div class="field">
+              <label for="pwdNext">Nova senha</label>
+              <input class="input" id="pwdNext" type="password" autocomplete="new-password" placeholder="Nova senha">
+            </div>
+          </div>
+          <button class="btn btn-ghost btn-block" type="submit" id="pwdBtn">Alterar senha</button>
+        </form>
+      </div>
     </div>
   </div>
 

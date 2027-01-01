@@ -639,6 +639,10 @@
   function openSettings() {
     if (!user) return;
     $('settingsError').textContent = '';
+    $('pwdError').textContent = '';
+    $('pwdOk').hidden = true;
+    $('pwdCurrent').value = '';
+    $('pwdNext').value = '';
     $('setName').value = user.name || '';
     $('setSlug').value = user.slug || '';
     $('setWa').value = user.whatsapp || '';
@@ -672,6 +676,30 @@
         $('settingsOverlay').hidden = true;
         renderAll();
         showToast('Configurações salvas.');
+      })
+      .catch(function (ex) { err.textContent = ex.message; })
+      .finally(function () { setBusy(btn, false); });
+  });
+
+  // ---------- alterar senha ----------
+  $('pwdForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var err = $('pwdError');
+    var okMsg = $('pwdOk');
+    err.textContent = '';
+    okMsg.hidden = true;
+    var current = $('pwdCurrent').value;
+    var next = $('pwdNext').value;
+    if (!current) { err.textContent = 'Digite sua senha atual.'; $('pwdCurrent').focus(); return; }
+    if (next.length < 6) { err.textContent = 'A nova senha precisa de pelo menos 6 caracteres.'; $('pwdNext').focus(); return; }
+    var btn = $('pwdBtn');
+    setBusy(btn, true, 'Alterando…');
+    api('/me/password', { method: 'POST', body: { currentPassword: current, newPassword: next } })
+      .then(function () {
+        $('pwdCurrent').value = '';
+        $('pwdNext').value = '';
+        okMsg.hidden = false;
+        showToast('Senha alterada.');
       })
       .catch(function (ex) { err.textContent = ex.message; })
       .finally(function () { setBusy(btn, false); });
