@@ -32,6 +32,12 @@ const COOKIE_NAME = 'fa_sid';
 const SESSION_DAYS = 30;
 const MAX_BODY = 100 * 1024;
 const BACKUPS_TO_KEEP = 14;
+const MIN_PASSWORD = 8;
+const MAX_PASSWORD = 200;
+const MAX_LEADS_PER_USER = 5000;
+// Confia em X-Forwarded-For / CF-Connecting-IP somente quando a conexao chega de um
+// proxy local/privado (Apache do cPanel/Passenger, cloudflared). TRUST_PROXY=off desliga.
+const TRUST_PROXY = !['0', 'off', 'false'].includes(String(process.env.TRUST_PROXY ?? '1').toLowerCase());
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
@@ -49,13 +55,14 @@ const SECRET = getSecret();
 
 // ---------- banco ----------
 function emptyDB() {
-  return { users: [], leads: [] };
+  return { users: [], leads: [], sessions: [] };
 }
 function loadDB() {
   try {
     const db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
-    if (!db.users) db.users = [];
-    if (!db.leads) db.leads = [];
+    if (!Array.isArray(db.users)) db.users = [];
+    if (!Array.isArray(db.leads)) db.leads = [];
+    if (!Array.isArray(db.sessions)) db.sessions = [];
     return db;
   } catch {
     return emptyDB();
@@ -105,6 +112,19 @@ function checkPassword(password, salt, hex) {
   const b = Buffer.from(hex, 'hex');
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
+// comparacao em tempo constante para segredos de tamanho diferente (codigo de acesso)
+function safeEqual(a, b) {
+  const ha = crypto.createHash('sha256').update(String(a)).digest();
+  const hb = crypto.createHash('sha256').update(String(b)).digest();
+  return crypto.timingSafeEqual(ha, hb);
+}
+function passwordProblem(pw, label) {
+  const p = String(pw || '');
+  const name = label || 'A senha';
+  if (p.length < MIN_PASSWORD) return name + ' precisa de pelo menos ' + MIN_PASSWORD + ' caracteres.';
+  if (p.length > MAX_PASSWORD) return name + ' é muito longa (máximo ' + MAX_PASSWORD + ' caracteres).';
+  return '';
+}
 function slugify(s) {
   return String(s || '')
     .normalize('NFD')
@@ -124,13 +144,24 @@ function uniqueSlug(base, ignoreId) {
   }
   return candidate;
 }
-function signSession(userId) {
-  const exp = now() + SESSION_DAYS * 86400000;
-  const payload = Buffer.from(userId + '.' + exp).toString('base64url');
-  const sig = crypto.createHmac('sha256', SECRET).update(payload).digest('base64url');
-  return payload + '.' + sig;
+function parseCookies(req) {
+  const out = {};
+  const raw = req.headers.cookie || '';
+  for (const part of raw.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    try {
+      out[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
+    } catch {
+      /* cookie malformado: ignora */
+    }
+  }
+  return out;
 }
-function verifySession(token) {
+// Sessoes registradas no servidor: o cookie leva usuario + expiracao + id da sessao,
+// assinados com HMAC. Sair ou trocar a senha derruba as sessoes de verdade.
+function readSessionToken(req) {
+  const token = parseCookies(req)[COOKIE_NAME];
   if (!token) return null;
   const parts = String(token).split('.');
   if (parts.length !== 2) return null;
@@ -139,40 +170,49 @@ function verifySession(token) {
   const a = Buffer.from(sig);
   const b = Buffer.from(expected);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
-  const [userId, expStr] = Buffer.from(payload, 'base64url').toString().split('.');
-  if (!userId || Number(expStr) < now()) return null;
-  return userId;
-}
-function parseCookies(req) {
-  const out = {};
-  const raw = req.headers.cookie || '';
-  for (const part of raw.split(';')) {
-    const idx = part.indexOf('=');
-    if (idx === -1) continue;
-    out[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
-  }
-  return out;
+  const bits = Buffer.from(payload, 'base64url').toString().split('.');
+  if (bits.length !== 3) return null;
+  const [userId, expStr, sid] = bits;
+  const exp = Number(expStr);
+  if (!userId || !sid || !Number.isFinite(exp) || exp <= now()) return null;
+  return { userId, sid, exp };
 }
 function getAuthUser(req) {
-  const userId = verifySession(parseCookies(req)[COOKIE_NAME]);
-  if (!userId) return null;
-  return db.users.find((u) => u.id === userId) || null;
+  const t = readSessionToken(req);
+  if (!t) return null;
+  if (!db.sessions.some((s) => s.id === t.sid && s.userId === t.userId && s.exp === t.exp)) return null;
+  return db.users.find((u) => u.id === t.userId) || null;
 }
 function isSecureRequest(req) {
   const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
   return Boolean(req.socket.encrypted) || proto === 'https';
 }
-function setSessionCookie(req, res, userId) {
-  const token = signSession(userId);
-  const secure = isSecureRequest(req) ? '; Secure' : '';
+function cookieFlags(req) {
+  return 'HttpOnly; SameSite=Lax; Path=/' + (isSecureRequest(req) ? '; Secure' : '');
+}
+function startSession(req, res, userId) {
+  const t = now();
+  db.sessions = db.sessions.filter((s) => s.exp > t);
+  const sid = crypto.randomBytes(16).toString('hex');
+  const exp = t + SESSION_DAYS * 86400000;
+  db.sessions.push({ id: sid, userId, exp, createdAt: t });
+  saveDB();
+  const payload = Buffer.from(userId + '.' + exp + '.' + sid).toString('base64url');
+  const sig = crypto.createHmac('sha256', SECRET).update(payload).digest('base64url');
   res.setHeader(
     'Set-Cookie',
-    `${COOKIE_NAME}=${token}; HttpOnly; SameSite=Lax; Path=/${secure}; Max-Age=${SESSION_DAYS * 86400}`
+    `${COOKIE_NAME}=${payload}.${sig}; ${cookieFlags(req)}; Max-Age=${SESSION_DAYS * 86400}`
   );
 }
+function endSession(req) {
+  const t = readSessionToken(req);
+  if (!t) return;
+  const before = db.sessions.length;
+  db.sessions = db.sessions.filter((s) => s.id !== t.sid);
+  if (db.sessions.length !== before) saveDB();
+}
 function clearSessionCookie(req, res) {
-  const secure = isSecureRequest(req) ? '; Secure' : '';
-  res.setHeader('Set-Cookie', `${COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/${secure}; Max-Age=0`);
+  res.setHeader('Set-Cookie', `${COOKIE_NAME}=; ${cookieFlags(req)}; Max-Age=0`);
 }
 function publicUser(u) {
   return {
@@ -197,6 +237,13 @@ function sendJson(res, status, data) {
 }
 function readBody(req) {
   return new Promise((resolve, reject) => {
+    // so aceita JSON: bloqueia formularios cross-site (CSRF) e corpos arbitrarios
+    const ctype = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (ctype !== 'application/json') {
+      req.resume(); // descarta o corpo sem processar
+      reject(new Error('bad_ctype'));
+      return;
+    }
     let size = 0;
     const chunks = [];
     req.on('data', (c) => {
@@ -212,7 +259,7 @@ function readBody(req) {
       if (!chunks.length) return resolve({});
       try {
         const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-        resolve(parsed && typeof parsed === 'object' ? parsed : {});
+        resolve(parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {});
       } catch {
         reject(new Error('bad_json'));
       }
@@ -239,8 +286,67 @@ setInterval(() => {
   }
 }, 60000).unref();
 
+function normalizeIp(s) {
+  return String(s || '').trim().replace(/^::ffff:/i, '').replace(/^\[|\]$/g, '');
+}
+function isPrivateAddress(ip) {
+  if (!ip) return false;
+  return (
+    ip === '::1' || ip === '::' || ip === '0:0:0:0:0:0:0:1' ||
+    /^127\./.test(ip) || /^10\./.test(ip) || /^192\.168\./.test(ip) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(ip) || /^f[cd][0-9a-f]{2}:/i.test(ip) || /^fe80:/i.test(ip)
+  );
+}
+// Nao confia em cabecalhos de proxy enviados de fora: so usa CF-Connecting-IP /
+// X-Forwarded-For quando a conexao TCP veio de um proxy local/privado. O ultimo
+// item do X-Forwarded-For e o que o proxy confiavel acrescentou (o primeiro pode
+// ter sido forjado pelo cliente).
 function clientIp(req) {
-  return (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || 'x';
+  const sock = normalizeIp(req.socket.remoteAddress || '');
+  if (TRUST_PROXY && isPrivateAddress(sock)) {
+    const cf = normalizeIp(req.headers['cf-connecting-ip'] || '');
+    if (cf) return cf;
+    const xff = String(req.headers['x-forwarded-for'] || '').split(',').map(normalizeIp).filter(Boolean);
+    if (xff.length) return xff[xff.length - 1];
+  }
+  return sock || 'x';
+}
+
+// Cabecalhos de seguranca aplicados a todas as respostas.
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src https://fonts.gstatic.com",
+  "img-src 'self' data:",
+  "connect-src 'self'",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "object-src 'none'",
+].join('; ');
+function setSecurityHeaders(req, res) {
+  res.setHeader('Content-Security-Policy', CSP);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  if (isSecureRequest(req)) res.setHeader('Strict-Transport-Security', 'max-age=15552000');
+}
+// CSRF: escrita so e aceita se vier da mesma origem (alem do cookie SameSite=Lax).
+function sameOriginRequest(req) {
+  const origin = req.headers.origin;
+  if (!origin) return true; // navegadores enviam Origin em POST/PATCH/DELETE; clientes de API nao
+  let host;
+  try {
+    host = new URL(origin).host.toLowerCase();
+  } catch {
+    return false;
+  }
+  const strip = (h) => String(h || '').trim().toLowerCase().replace(/:(80|443)$/, '');
+  const allowed = [req.headers.host, ...String(req.headers['x-forwarded-host'] || '').split(',')].map(strip).filter(Boolean);
+  return allowed.includes(strip(host));
 }
 
 // ---------- validacao de lead ----------
@@ -290,6 +396,14 @@ function fmtDate(ts) {
 // ---------- API ----------
 async function handleApi(req, res, pathname) {
   const ip = clientIp(req);
+  const isWrite = req.method === 'POST' || req.method === 'PATCH' || req.method === 'PUT' || req.method === 'DELETE';
+
+  // CSRF: escrita so e aceita da mesma origem (alem do cookie SameSite=Lax e do Content-Type JSON).
+  if (isWrite) {
+    if (!sameOriginRequest(req)) return sendJson(res, 403, { error: 'Origem não permitida.' });
+    const sfs = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+    if (sfs && sfs !== 'same-origin' && sfs !== 'none') return sendJson(res, 403, { error: 'Origem não permitida.' });
+  }
 
   if (req.method === 'GET' && pathname === '/api/config') {
     return sendJson(res, 200, { requiresCode: Boolean(ACCESS_CODE) });
@@ -304,7 +418,7 @@ async function handleApi(req, res, pathname) {
     if (limited('signup:' + ip, 20, 10 * 60000)) return sendJson(res, 429, { error: 'Muitas tentativas. Tente em alguns minutos.' });
     let body;
     try { body = await readBody(req); } catch { return sendJson(res, 400, { error: 'Dados inválidos.' }); }
-    if (ACCESS_CODE && cleanStr(body.accessCode, 60) !== ACCESS_CODE) {
+    if (ACCESS_CODE && !safeEqual(cleanStr(body.accessCode, MAX_PASSWORD), ACCESS_CODE)) {
       return sendJson(res, 403, { error: 'Código de acesso inválido. Use o código que você recebeu após o pagamento.' });
     }
     const name = cleanStr(body.name, 80);
@@ -312,7 +426,8 @@ async function handleApi(req, res, pathname) {
     const password = String(body.password || '');
     if (!name) return sendJson(res, 400, { error: 'Informe seu nome.' });
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return sendJson(res, 400, { error: 'E-mail inválido.' });
-    if (password.length < 6) return sendJson(res, 400, { error: 'A senha precisa de pelo menos 6 caracteres.' });
+    const pwProblem = passwordProblem(password);
+    if (pwProblem) return sendJson(res, 400, { error: pwProblem });
     if (db.users.some((u) => u.email === email)) return sendJson(res, 409, { error: 'Já existe uma conta com esse e-mail. Faça login.' });
     const salt = crypto.randomBytes(16).toString('hex');
     const user = {
@@ -329,8 +444,7 @@ async function handleApi(req, res, pathname) {
       createdAt: now(),
     };
     db.users.push(user);
-    saveDB();
-    setSessionCookie(req, res, user.id);
+    startSession(req, res, user.id); // salva usuario + sessao e envia o cookie
     return sendJson(res, 201, { user: publicUser(user) });
   }
 
@@ -341,14 +455,15 @@ async function handleApi(req, res, pathname) {
     const email = cleanStr(body.email, 120).toLowerCase();
     const password = String(body.password || '');
     const user = db.users.find((u) => u.email === email);
-    if (!user || !checkPassword(password, user.salt, user.passHash)) {
+    if (!user || password.length > MAX_PASSWORD || !checkPassword(password, user.salt, user.passHash)) {
       return sendJson(res, 401, { error: 'E-mail ou senha incorretos.' });
     }
-    setSessionCookie(req, res, user.id);
+    startSession(req, res, user.id);
     return sendJson(res, 200, { user: publicUser(user) });
   }
 
   if (req.method === 'POST' && pathname === '/api/logout') {
+    endSession(req);
     clearSessionCookie(req, res);
     return sendJson(res, 200, { ok: true });
   }
@@ -356,6 +471,7 @@ async function handleApi(req, res, pathname) {
   // ---- publico: dados do personal (personaliza a pagina de captacao) ----
   const pubInfo = pathname.match(/^\/api\/public\/trainer\/([a-z0-9-]+)$/);
   if (req.method === 'GET' && pubInfo) {
+    if (limited('pubinfo:' + ip, 120, 5 * 60000)) return sendJson(res, 429, { error: 'Muitas tentativas. Aguarde um pouco.' });
     const trainer = db.users.find((u) => u.slug === pubInfo[1]);
     if (!trainer) return sendJson(res, 404, { error: 'Link não encontrado.' });
     return sendJson(res, 200, { name: trainer.name, whatsapp: trainer.whatsapp || '' });
@@ -367,6 +483,9 @@ async function handleApi(req, res, pathname) {
     if (limited('pub:' + ip, 30, 10 * 60000)) return sendJson(res, 429, { error: 'Muitas mensagens. Tente novamente mais tarde.' });
     const trainer = db.users.find((u) => u.slug === pubMatch[1]);
     if (!trainer) return sendJson(res, 404, { error: 'Link não encontrado.' });
+    if (db.leads.filter((l) => l.userId === trainer.id).length >= MAX_LEADS_PER_USER) {
+      return sendJson(res, 400, { error: 'Este link atingiu o limite de cadastros.' });
+    }
     let body;
     try { body = await readBody(req); } catch { return sendJson(res, 400, { error: 'Dados inválidos.' }); }
     const parsed = parseLeadInput({ ...body, source: 'Link da bio', stage: 'novo' }, false);
@@ -425,12 +544,17 @@ async function handleApi(req, res, pathname) {
     try { body = await readBody(req); } catch { return sendJson(res, 400, { error: 'Dados inválidos.' }); }
     const current = String(body.currentPassword || '');
     const next = String(body.newPassword || '');
-    if (!checkPassword(current, user.salt, user.passHash)) return sendJson(res, 403, { error: 'Senha atual incorreta.' });
-    if (next.length < 6) return sendJson(res, 400, { error: 'A nova senha precisa de pelo menos 6 caracteres.' });
+    if (current.length > MAX_PASSWORD || !checkPassword(current, user.salt, user.passHash)) {
+      return sendJson(res, 403, { error: 'Senha atual incorreta.' });
+    }
+    const nextProblem = passwordProblem(next, 'A nova senha');
+    if (nextProblem) return sendJson(res, 400, { error: nextProblem });
     const salt = crypto.randomBytes(16).toString('hex');
     user.salt = salt;
     user.passHash = hashPassword(next, salt);
-    saveDB();
+    // derruba todas as sessoes antigas (inclusive de outros aparelhos) e abre uma nova para este
+    db.sessions = db.sessions.filter((s) => s.userId !== user.id);
+    startSession(req, res, user.id);
     return sendJson(res, 200, { ok: true });
   }
 
@@ -515,6 +639,11 @@ async function handleApi(req, res, pathname) {
 }
 
 // ---------- estatico ----------
+// Lista branca: so estes arquivos de public/ sao servidos. Qualquer outro caminho
+// (inclusive tentativas de path traversal, .env, data/ etc.) recebe 404.
+const STATIC_PUBLIC = new Set([
+  'styles.css', 'app.js', 'landing.js', 'captar.js', 'config.js', 'pix.js', 'robots.txt', 'vendor/qrcode.js',
+]);
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -526,47 +655,72 @@ const MIME = {
   '.ico': 'image/x-icon',
   '.txt': 'text/plain; charset=utf-8',
 };
-function sendFile(res, file) {
+function sendNotFound(res) {
+  res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end('404');
+}
+function sendFile(req, res, file) {
   const full = path.join(PUBLIC_DIR, file);
   fs.readFile(full, (err, data) => {
-    if (err) {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      return res.end('404');
-    }
+    if (err) return sendNotFound(res);
     const ext = path.extname(full).toLowerCase();
     res.writeHead(200, {
       'Content-Type': MIME[ext] || 'application/octet-stream',
       'Cache-Control': 'no-cache',
     });
+    if (req.method === 'HEAD') return res.end();
     res.end(data);
   });
 }
 
 // ---------- servidor ----------
 const server = http.createServer(async (req, res) => {
+  setSecurityHeaders(req, res);
   let pathname;
   try {
     pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
   } catch {
-    res.writeHead(400);
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('bad request');
+  }
+  if (pathname.includes('\0')) {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
     return res.end('bad request');
   }
   try {
-    if (pathname.startsWith('/api/')) return await handleApi(req, res, pathname);
+    if (pathname.startsWith('/api/')) {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      return await handleApi(req, res, pathname);
+    }
 
     if (req.method === 'GET' || req.method === 'HEAD') {
-      if (pathname === '/' || pathname === '/index.html') return sendFile(res, 'index.html');
-      if (pathname === '/app' || pathname === '/app/' || pathname === '/app.html') return sendFile(res, 'app.html');
-      if (pathname.startsWith('/c/')) return sendFile(res, 'captar.html');
-      const file = path.basename(pathname);
-      if (path.extname(file) && fs.existsSync(path.join(PUBLIC_DIR, file))) return sendFile(res, file);
+      if (pathname === '/' || pathname === '/index.html') return sendFile(req, res, 'index.html');
+      if (pathname === '/app' || pathname === '/app/' || pathname === '/app.html') {
+        res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+        return sendFile(req, res, 'app.html');
+      }
+      if (pathname.startsWith('/c/')) {
+        res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+        return sendFile(req, res, 'captar.html');
+      }
+      const file = pathname.slice(1);
+      if (STATIC_PUBLIC.has(file)) return sendFile(req, res, file);
     }
-    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('404');
+    return sendNotFound(res);
   } catch (err) {
     console.error('erro:', err);
     if (!res.headersSent) sendJson(res, 500, { error: 'Erro interno.' });
     else res.end();
+  }
+});
+// limites basicos contra conexoes lentas / abuso de cabecalhos
+server.headersTimeout = 15000;
+server.requestTimeout = 20000;
+server.keepAliveTimeout = 65000;
+server.maxHeadersCount = 100;
+server.on('clientError', (err, socket) => {
+  if (socket.writable && !socket.writableEnded) {
+    socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
   }
 });
 

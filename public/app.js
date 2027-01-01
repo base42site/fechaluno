@@ -199,7 +199,7 @@
     };
     if (!body.name) { err.textContent = 'Digite seu nome.'; return; }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) { err.textContent = 'Digite um e-mail válido.'; return; }
-    if (body.password.length < 6) { err.textContent = 'A senha precisa de pelo menos 6 caracteres.'; return; }
+    if (body.password.length < 8) { err.textContent = 'A senha precisa de pelo menos 8 caracteres.'; return; }
     if (requiresCode && !body.accessCode) { err.textContent = 'Digite o código de acesso que você recebeu após o pagamento.'; return; }
     var btn = $('signupBtn');
     setBusy(btn, true, 'Criando conta…');
@@ -516,44 +516,10 @@
       .catch(function (ex) { $('leadError').textContent = ex.message; });
   });
 
-  // ---------- Pix (BR Code estático) ----------
-  function crc16(str) {
-    var crc = 0xffff;
-    for (var i = 0; i < str.length; i++) {
-      crc ^= str.charCodeAt(i) << 8;
-      for (var j = 0; j < 8; j++) {
-        crc = crc & 0x8000 ? ((crc << 1) ^ 0x1021) : crc << 1;
-        crc &= 0xffff;
-      }
-    }
-    return crc.toString(16).toUpperCase().padStart(4, '0');
-  }
-  function emv(id, value) {
-    return id + String(value.length).padStart(2, '0') + value;
-  }
-  function normalizePixKey(key) {
-    var k = String(key || '').trim();
-    if (/^[+\d][\d\s().-]*$/.test(k)) {
-      var plus = k.charAt(0) === '+' ? '+' : '';
-      return plus + k.replace(/\D/g, '');
-    }
-    return k;
-  }
-  function buildPixCode(opts) {
-    var clean = function (s) {
-      return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-        .replace(/[^A-Za-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim().toUpperCase();
-    };
-    var mai = emv('00', 'br.gov.bcb.pix') + emv('01', normalizePixKey(opts.key));
-    var p = emv('00', '01') + emv('26', mai) + emv('52', '0000') + emv('53', '986');
-    if (opts.amount > 0) p += emv('54', opts.amount.toFixed(2));
-    p += emv('58', 'BR');
-    p += emv('59', clean(opts.name).slice(0, 25) || 'RECEBEDOR');
-    p += emv('60', clean(opts.city).slice(0, 15) || 'BRASIL');
-    p += emv('62', emv('05', '***'));
-    p += '6304';
-    return p + crc16(p);
-  }
+  // ---------- Pix (BR Code estático gerado no navegador) ----------
+  // buildPixCode e o QR local ficam em /pix.js + /vendor/qrcode.js (compartilhados com a landing).
+  var Pix = window.FechaPix || {};
+
   function parseAmount(v) {
     var s = String(v || '').replace(/[^\d.,]/g, '');
     if (!s) return 0;
@@ -594,7 +560,7 @@
       waBtn.setAttribute('href', '#');
       return;
     }
-    var code = buildPixCode({
+    var code = Pix.buildPixCode({
       key: user.pixKey,
       name: user.pixName || user.name,
       city: user.city || 'BRASIL',
@@ -603,16 +569,24 @@
     codeEl.value = code;
     copyBtn.disabled = false;
 
-    img.hidden = true;
-    msg.hidden = false;
-    msg.textContent = 'Gerando QR Code…';
-    img.onload = function () { img.hidden = false; msg.hidden = true; };
-    img.onerror = function () {
+    var src = Pix.qrDataUrl ? Pix.qrDataUrl(code, 4) : '';
+    if (src) {
       img.hidden = true;
       msg.hidden = false;
-      msg.textContent = 'Não foi possível carregar o QR aqui. Use o código copia e cola abaixo.';
-    };
-    img.src = 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=0&data=' + encodeURIComponent(code);
+      msg.textContent = 'Gerando QR Code…';
+      img.onload = function () { img.hidden = false; msg.hidden = true; };
+      img.onerror = function () {
+        img.hidden = true;
+        msg.hidden = false;
+        msg.textContent = 'Não foi possível mostrar o QR aqui. Use o código copia e cola abaixo.';
+      };
+      img.src = src;
+    } else {
+      img.hidden = true;
+      img.removeAttribute('src');
+      msg.hidden = false;
+      msg.textContent = 'Use o código copia e cola abaixo para pagar.';
+    }
 
     var text = 'Oi ' + firstName(pixLead.name) + ', segue o Pix de R$ ' + fmtMoney(amount) + ' da sua mensalidade:\n\n' + code + '\n\nQualquer dúvida me chama.';
     var phone = normalizePhone(pixLead.phone);
@@ -691,7 +665,7 @@
     var current = $('pwdCurrent').value;
     var next = $('pwdNext').value;
     if (!current) { err.textContent = 'Digite sua senha atual.'; $('pwdCurrent').focus(); return; }
-    if (next.length < 6) { err.textContent = 'A nova senha precisa de pelo menos 6 caracteres.'; $('pwdNext').focus(); return; }
+    if (next.length < 8) { err.textContent = 'A nova senha precisa de pelo menos 8 caracteres.'; $('pwdNext').focus(); return; }
     var btn = $('pwdBtn');
     setBusy(btn, true, 'Alterando…');
     api('/me/password', { method: 'POST', body: { currentPassword: current, newPassword: next } })

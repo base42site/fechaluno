@@ -1950,6 +1950,77 @@ body.capture-body::before {
   margin-bottom: 14px;
 }
 
+/* ============================================================
+   PAGAMENTO VIA PIX (modal da landing)
+   ============================================================ */
+body.modal-open {
+  overflow: hidden;
+}
+.pix-qr img {
+  image-rendering: pixelated;
+}
+.pay-modal .modal-head {
+  margin-bottom: 6px;
+}
+.pay-lead {
+  font-size: 0.98rem;
+  color: var(--muted);
+  margin-bottom: 16px;
+}
+.pay-lead strong {
+  color: var(--ink);
+}
+.pay-modal .pix-qr {
+  min-height: 168px;
+}
+.pay-meta {
+  margin: 18px 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--white);
+  padding: 2px 14px;
+}
+.pay-meta div {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 9px 0;
+  font-size: 0.88rem;
+}
+.pay-meta div + div {
+  border-top: 1px dashed var(--line);
+}
+.pay-meta dt {
+  color: var(--muted);
+}
+.pay-meta dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+.pay-steps {
+  margin: 0 0 18px;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.pay-steps li::marker {
+  font-weight: 700;
+  color: var(--ink);
+}
+.pay-steps a {
+  color: var(--ink);
+  font-weight: 600;
+}
+.pay-note {
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin-top: 10px;
+  text-align: center;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

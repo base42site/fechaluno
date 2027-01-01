@@ -244,7 +244,7 @@
             <span class="val">97</span>
             <span class="per">/ano</span>
           </div>
-          <p class="price-desc">Pagamento único via Pix ou cartão. Um ano inteiro de acesso.</p>
+          <p class="price-desc">Pagamento único via Pix. Sem cartão, sem assinatura. Um ano inteiro de acesso.</p>
           <ul class="price-list">
             <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Tudo do painel, sem limite de alunos</li>
             <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Link de captação na bio</li>
@@ -253,8 +253,8 @@
             <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Suporte direto no WhatsApp com quem fez</li>
             <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Garantia de 7 dias: não gostou, devolvemos</li>
           </ul>
-          <a class="btn btn-lime btn-block" href="#preco" data-checkout>Quero meu acesso de fundador</a>
-          <p class="price-foot">Quando as 20 vagas fecharem, o plano volta para R$ 197/ano.</p>
+          <a class="btn btn-lime btn-block" href="#preco" data-checkout>Quero meu acesso com Pix</a>
+          <p class="price-foot"><span data-pix-line></span><br>Quando as 20 vagas fecharem, o plano volta para R$ 197/ano.</p>
         </div>
       </div>
     </div>
@@ -290,8 +290,12 @@
           <p>Não. Você paga como pessoa física e usa o painel do mesmo jeito.</p>
         </details>
         <details>
+          <summary>Quais formas de pagamento vocês aceitam?</summary>
+          <p>Só Pix. O pagamento vai direto para o CNPJ da FechaAluno (Banco Inter), sem cartão, boleto ou assinatura recorrente. Você paga uma vez e usa por um ano.</p>
+        </details>
+        <details>
           <summary>Como recebo o acesso depois de pagar?</summary>
-          <p>Assim que o pagamento é confirmado, você recebe o seu código de acesso no e-mail ou WhatsApp que usou na compra. Em poucos minutos o seu painel e o seu link de captação estão no ar.</p>
+          <p>O pagamento é só por Pix. Ao clicar em qualquer botão de compra, aparece o QR Code e o código copia e cola já com o valor de R$ 97. Depois de pagar, envie o comprovante no WhatsApp e você recebe o código de acesso para criar sua conta. Em poucos minutos o seu painel e o seu link de captação estão no ar.</p>
         </details>
       </div>
     </div>
@@ -317,7 +321,48 @@
     </div>
   </footer>
 
+  <!-- ===== Modal: pagamento via Pix ===== -->
+  <div class="overlay" id="payOverlay" hidden>
+    <div class="modal pay-modal" role="dialog" aria-modal="true" aria-labelledby="payTitle">
+      <div class="modal-head">
+        <h2 id="payTitle">Pagar com Pix</h2>
+        <button class="modal-close" type="button" data-close="payOverlay" aria-label="Fechar">×</button>
+      </div>
+
+      <p class="pay-lead">Acesso de fundador · <strong data-pay-price>R$ 97</strong>/ano · pagamento único</p>
+
+      <div class="pix-qr" id="payQrWrap">
+        <img id="payQr" alt="QR Code Pix para pagar o FechaAluno" hidden>
+        <span id="payQrMsg" class="pix-inline-msg">Gerando QR Code…</span>
+      </div>
+
+      <label class="pix-label" for="payCode">Pix copia e cola</label>
+      <textarea class="pix-code" id="payCode" readonly spellcheck="false" aria-label="Código Pix copia e cola"></textarea>
+      <button class="btn btn-ink btn-block" id="btnCopyPay" type="button">Copiar código Pix</button>
+
+      <dl class="pay-meta">
+        <div><dt>Chave Pix (CNPJ)</dt><dd id="payKey">66.764.299/0001-69</dd></div>
+        <div><dt>Titular</dt><dd id="payName">Pablo Lourenço</dd></div>
+        <div><dt>Instituição</dt><dd id="payBank">Banco Inter</dd></div>
+      </dl>
+
+      <ol class="pay-steps">
+        <li>Abra o app do seu banco e pague escaneando o QR Code ou colando o código Pix acima.</li>
+        <li id="payStep2">Envie o comprovante no WhatsApp para liberar o acesso.</li>
+        <li>Você recebe o código de acesso e cria sua conta em <a href="/app">/app</a>.</li>
+      </ol>
+
+      <a class="btn btn-lime btn-block" id="btnPayWhats" target="_blank" rel="noopener" hidden>Já paguei — enviar comprovante no WhatsApp</a>
+      <p class="pay-note" id="payWaNote">O pagamento vai direto para a conta do titular, sem intermediários.</p>
+      <p class="pay-note">Garantia incondicional de 7 dias. Pagamento único, sem renovação automática.</p>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
   <script src="/config.js"></script>
+  <script src="/pix.js"></script>
+  <script src="/vendor/qrcode.js"></script>
   <script src="/landing.js"></script>
 </body>
 </html>
