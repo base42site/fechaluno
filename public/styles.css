@@ -1973,6 +1973,11 @@ body.modal-open {
 .pay-modal .pix-qr {
   min-height: 168px;
 }
+.pay-modal #btnPayWhats {
+  white-space: normal;
+  text-align: center;
+  line-height: 1.25;
+}
 .pay-meta {
   margin: 18px 0 14px;
   border: 1px solid var(--line);
@@ -2019,6 +2024,51 @@ body.modal-open {
   color: var(--muted);
   margin-top: 10px;
   text-align: center;
+}
+
+/* No desktop o modal cabe inteiro na tela: QR + codigo + botao de comprovante visiveis sem rolar */
+@media (min-width: 700px) {
+  .pay-modal {
+    max-width: 500px;
+    padding: 22px 26px 20px;
+  }
+  .pay-modal .pix-qr {
+    padding: 8px;
+    margin-bottom: 10px;
+    min-height: 0;
+  }
+  .pay-modal .pix-label {
+    margin-bottom: 4px;
+  }
+  .pay-modal {
+    max-height: 94vh;
+  }
+  .pay-modal .pix-code {
+    min-height: 86px;
+    height: 86px;
+    padding: 9px 12px;
+    margin-bottom: 10px;
+  }
+  .pay-modal .btn {
+    padding-top: 11px;
+    padding-bottom: 11px;
+  }
+  .pay-lead {
+    margin-bottom: 10px;
+  }
+  .pay-meta {
+    margin: 10px 0 8px;
+  }
+  .pay-meta div {
+    padding: 6px 0;
+  }
+  .pay-steps {
+    margin-bottom: 10px;
+    gap: 3px;
+  }
+  .pay-note {
+    margin-top: 6px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -18,6 +18,10 @@ const DB_FILE = path.join(DATA_DIR, 'db.json');
 const SECRET_FILE = path.join(DATA_DIR, 'secret.txt');
 const BACKUP_DIR = path.join(DATA_DIR, 'backups');
 const ACCESS_CODE = (process.env.ACCESS_CODE || '').trim();
+// Cadastro so com codigo de acesso (fail-closed): sem ACCESS_CODE configurado, ninguem cria conta.
+// Para abrir o cadastro em desenvolvimento local, defina ALLOW_OPEN_SIGNUP=1 explicitamente.
+const ALLOW_OPEN_SIGNUP = ['1', 'true', 'on'].includes(String(process.env.ALLOW_OPEN_SIGNUP || '').toLowerCase());
+const SIGNUP_NEEDS_CODE = Boolean(ACCESS_CODE) || !ALLOW_OPEN_SIGNUP;
 const SEED_DEMO = !['0', 'off', 'false'].includes(String(process.env.SEED_DEMO || '').toLowerCase());
 
 const STAGES = ['novo', 'em_contato', 'avaliacao', 'matriculado', 'perdido'];
@@ -406,7 +410,7 @@ async function handleApi(req, res, pathname) {
   }
 
   if (req.method === 'GET' && pathname === '/api/config') {
-    return sendJson(res, 200, { requiresCode: Boolean(ACCESS_CODE) });
+    return sendJson(res, 200, { requiresCode: SIGNUP_NEEDS_CODE, signupOpen: !SIGNUP_NEEDS_CODE || Boolean(ACCESS_CODE) });
   }
 
   if (req.method === 'GET' && pathname === '/api/health') {
@@ -418,8 +422,13 @@ async function handleApi(req, res, pathname) {
     if (limited('signup:' + ip, 20, 10 * 60000)) return sendJson(res, 429, { error: 'Muitas tentativas. Tente em alguns minutos.' });
     let body;
     try { body = await readBody(req); } catch { return sendJson(res, 400, { error: 'Dados inválidos.' }); }
-    if (ACCESS_CODE && !safeEqual(cleanStr(body.accessCode, MAX_PASSWORD), ACCESS_CODE)) {
-      return sendJson(res, 403, { error: 'Código de acesso inválido. Use o código que você recebeu após o pagamento.' });
+    if (SIGNUP_NEEDS_CODE) {
+      if (!ACCESS_CODE) {
+        return sendJson(res, 403, { error: 'Cadastro fechado: o código de acesso ainda não foi configurado no servidor.' });
+      }
+      if (!safeEqual(cleanStr(body.accessCode, MAX_PASSWORD), ACCESS_CODE)) {
+        return sendJson(res, 403, { error: 'Código de acesso inválido. Use o código que você recebeu após o pagamento.' });
+      }
     }
     const name = cleanStr(body.name, 80);
     const email = cleanStr(body.email, 120).toLowerCase();
@@ -777,6 +786,7 @@ server.listen(PORT, () => {
   console.log(`FechaAluno rodando em http://localhost:${PORT}`);
   console.log(`Painel:  http://localhost:${PORT}/app`);
   console.log(`Dados:   ${DB_FILE}`);
-  if (ACCESS_CODE) console.log('Cadastro protegido por ACCESS_CODE.');
-  else console.log('Aviso: cadastro aberto (defina ACCESS_CODE antes de vender).');
+  if (ACCESS_CODE) console.log('Cadastro protegido por ACCESS_CODE (novas contas so com o codigo).');
+  else if (SIGNUP_NEEDS_CODE) console.log('Cadastro FECHADO: defina ACCESS_CODE para liberar a criacao de contas.');
+  else console.log('Aviso: cadastro ABERTO por ALLOW_OPEN_SIGNUP=1 — use somente em desenvolvimento.');
 });

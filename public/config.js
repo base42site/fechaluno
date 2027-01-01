@@ -3,9 +3,9 @@
 // Edite este arquivo e pronto — a landing inteira usa estes dados.
 // ============================================================
 window.FECHA_CONFIG = {
-  // Seu WhatsApp com DDI + DDD, só números. Ex.: "5511987654321"
+  // Seu WhatsApp com DDI + DDD, só números. Ex.: "5511987654321" (pode digitar sem o 55: o site completa)
   // É para onde o cliente envia o comprovante do Pix e recebe o código de acesso.
-  whatsapp: "",
+  whatsapp: "34991872434",
 
   // Pagamento: SOMENTE PIX, direto na sua chave (sem gateway, sem taxa).
   // O QR Code e o "copia e cola" são gerados no navegador do cliente.

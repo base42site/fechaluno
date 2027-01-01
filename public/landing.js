@@ -4,6 +4,8 @@
   var config = window.FECHA_CONFIG || {};
   var Pix = window.FechaPix || {};
   var whatsapp = String(config.whatsapp || '').replace(/\D/g, '');
+  // aceita numero brasileiro com DDD sem o DDI: completa o 55 (wa.me exige o codigo do pais)
+  if (whatsapp.length === 10 || whatsapp.length === 11) whatsapp = '55' + whatsapp;
   var pix = config.pix || {};
   var pixKeyRaw = String(pix.key || '').trim();
   var pixKey = pix.normalizePixKey ? pix.normalizePixKey(pixKeyRaw) : pixKeyRaw;

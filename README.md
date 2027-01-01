@@ -29,8 +29,11 @@ Variáveis de ambiente lidas pelo servidor:
 | `PORT` | Porta HTTP (cPanel/Passenger define sozinho) | `3000` |
 | `DATA_DIR` | Pasta dos dados (pode ficar fora da aplicação) | `/home/usuario/fechaluno-data` |
 | `SESSION_SECRET` | Chave que assina os cookies de sessão | frase longa e aleatória |
-| `ACCESS_CODE` | Código exigido para criar conta (protege o cadastro) | `FUNDADOR20` |
+| `ACCESS_CODE` | Código exigido para criar conta. **Obrigatório para liberar novas contas:** sem ele o cadastro fica fechado (ninguém cria conta, nem sem pagar) | `FUNDADOR-7K3M9Q` |
 | `SEED_DEMO` | `off` desliga a conta demo | `off` |
+| `ALLOW_OPEN_SIGNUP` | Só para desenvolvimento local: `1` abre o cadastro sem código (nunca use em produção) | `1` |
+
+> **Cadastro fechado por padrão (fail-closed):** se `ACCESS_CODE` não estiver definido e `ALLOW_OPEN_SIGNUP` não for `1`, o endpoint de cadastro recusa qualquer conta. Para testar a criação de conta localmente sem código: `ALLOW_OPEN_SIGNUP=1 node server.js` (No PowerShell: `$env:ALLOW_OPEN_SIGNUP="1"; node server.js`).
 
 ---
 
@@ -87,10 +90,12 @@ Adicione e depois clique em **Save** / **Restart Application**:
 | Nome | Valor |
 |---|---|
 | `SESSION_SECRET` | frase longa e aleatória (ex.: 60+ caracteres) |
-| `ACCESS_CODE` | o código que você vai enviar a quem pagar (ex.: `FUNDADOR20`) |
+| `ACCESS_CODE` | o código que você vai enviar a quem pagar (ex.: `FUNDADOR-7K3M9Q` — troque por um seu, difícil de adivinhar). **Sem ele o cadastro fica fechado** (fail-closed) |
 | `DATA_DIR` | `/home/usuario/fechaluno-data` (troque `usuario` pelo seu usuário do cPanel) |
 | `SEED_DEMO` | `off` (desliga a conta demo; deixe sem valor enquanto quiser demonstrar) |
 | `NODE_ENV` | `production` |
+
+Não defina `ALLOW_OPEN_SIGNUP` em produção.
 
 `PORT` não precisa definir: o Passenger informa a porta via ambiente. A pasta de dados é criada sozinha na primeira execução (o processo roda como o seu usuário do cPanel). Opcional: `TRUST_PROXY=off` desliga a confiança em `X-Forwarded-For`/`CF-Connecting-IP` (deixe ligado no cPanel/Passenger, que roda atrás do Apache local).
 
@@ -152,7 +157,7 @@ O pagamento do plano é **somente Pix**, direto na chave da sua conta — sem ga
      },
    };
    ```
-   - **`whatsapp` está vazio de propósito** (não inventei o número): preencha com o seu número para o botão **“Já paguei — enviar comprovante no WhatsApp”** aparecer no modal. Com ele vazio, o botão fica escondido e o passo a passo orienta a guardar o comprovante.
+   - **`whatsapp` está preenchido com `34991872434`** (o número que você colocou no `config.js`): o botão **“Já paguei — enviar comprovante no WhatsApp”** aparece no modal. Pode digitar com ou sem o `55` — a landing completa o DDI sozinha (`34991872434` → `wa.me/5534991872434`). Se o número estiver vazio, o botão fica escondido e o passo a passo orienta a guardar o comprovante.
    - `city` foi preenchida com **Carmo do Paranaíba (MG)**, município do CNPJ `66.764.299/0001-69` na Receita (consultado na BrasilAPI). Se a conta do Inter estiver registrada em outra cidade, troque aqui — o BR Code usa os 15 primeiros caracteres do campo.
    - Confirmado: CNPJ ativo, titular **Pablo Lourenço Pereira Rodrigues**, e o CNPJ passa na validação dos dígitos verificadores.
 2. **Fluxo de venda:** o cliente clica em qualquer botão de compra → abre o modal “Pagar R$ 97 com Pix” com QR + copia e cola → paga no app do banco → manda o comprovante no seu WhatsApp → você confere e envia o `ACCESS_CODE` + link `https://seudominio.com.br/app` → ele clica em **Criar conta**, informa o código e usa o painel.
@@ -163,7 +168,7 @@ O pagamento do plano é **somente Pix**, direto na chave da sua conta — sem ga
 
 ## 6. Checklist antes de divulgar
 
-- [ ] `ACCESS_CODE` definido no servidor (cadastro fechado para quem não pagou) e fácil de copiar/enviar ao comprador.
+- [ ] `ACCESS_CODE` definido no servidor (cadastro fechado para quem não pagou) e fácil de copiar/enviar ao comprador. Teste em aba anônima: “Criar conta” sem código e com código errado têm de ser recusados; `ALLOW_OPEN_SIGNUP` não pode existir em produção.
 - [ ] `SESSION_SECRET` definido (se não definir, é gerado em `<DATA_DIR>/secret.txt` e persiste).
 - [ ] `SEED_DEMO=off` — ou troque a senha da conta demo / apague-a do `db.json` (com o app parado).
 - [ ] `whatsapp` preenchido em `public/config.js`; `pix.key`, `pix.name`, `pix.bank`, `pix.city` e `pix.amount` conferidos: leia o QR no app do seu banco e confira que o titular aparece como **Pablo Lourenço** (o app valida a chave CNPJ antes de você confirmar qualquer pagamento).
@@ -208,7 +213,7 @@ O que o servidor já faz:
 
 - **Senhas:** hash `scrypt` com salt por conta; mínimo **8** e máximo 200 caracteres.
 - **Sessões revogáveis:** o cookie `fa_sid` é `HttpOnly`, `SameSite=Lax` e `Secure` em HTTPS. Ele leva usuário + expiração + id de sessão, assinados com HMAC-SHA256 (`SESSION_SECRET` ou `<DATA_DIR>/secret.txt`). O servidor confere a sessão no banco: **logout** apaga a sessão, e **trocar a senha** derruba todas as sessões antigas (inclusive de outros aparelhos) e emite um cookie novo para o aparelho atual.
-- **Força bruta / troca de sessão:** sessão só existe após login/cadastro; o cadastro é protegido pelo `ACCESS_CODE`, comparado em tempo constante (`timingSafeEqual`).
+- **Cadastro pago (fail-closed):** criar conta exige `ACCESS_CODE`, comparado em tempo constante (`timingSafeEqual`). Sem `ACCESS_CODE` configurado, o cadastro fica **fechado** — só abre com `ALLOW_OPEN_SIGNUP=1` (desenvolvimento). A interface mostra o campo “Código de acesso” e bloqueia o envio sem ele.
 - **CSRF:** além do `SameSite=Lax`, toda escrita (`POST/PATCH/DELETE`) exige `Content-Type: application/json` e checagem de origem (`Origin`/`Sec-Fetch-Site`); formulários HTML de outro site são recusados (400/403).
 - **Cabeçalhos de segurança** em todas as respostas: CSP restritiva (`script-src 'self'`, sem script inline/externo, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (sem câmera/microfone/geolocalização), `Cross-Origin-Opener-Policy` e **HSTS** quando o acesso é HTTPS.
 - **XSS:** o painel escapa (`esc()`) nome, telefone, objetivo, anotações e dados do Pix antes de montar HTML; a página de captação usa `textContent`; nenhum dado de lead vira HTML/script.
@@ -222,10 +227,11 @@ O que **não** existe / depende de você (sem promessa de “100% à prova de ha
 
 1. **HTTPS é obrigatório em produção** (AutoSSL no cPanel + force HTTPS). Sem TLS, cookie e senha trafegam em texto puro e o HSTS/`Secure` não protegem.
 2. **`ACCESS_CODE` forte e secreto:** é ele que impede alguém de criar conta sem pagar. Envie só a quem comprou; se vazar, troque a env e reinicie. Se `ACCESS_CODE` ficar vazio, o cadastro fica aberto.
-3. **`SESSION_SECRET` longo/aleatório** e **`SEED_DEMO=off`**: a conta demo tem senha pública (`demo1234`). Em produção, desligue ou apague.
-4. **`DATA_DIR` com backup:** o backup diário local (14 dias em `<DATA_DIR>/backups/`) não protege contra perda do servidor. Ative o backup do cPanel (JetBackup/Backup Wizard) ou baixe os backups periodicamente.
-5. **Proteção de rede:** não há WAF/CDN nem 2FA no painel. Colocar o domínio atrás do Cloudflare (proxy laranja) ajuda contra DDoS/varredura; o IP do cPanel deve ser restrito se possível.
-6. **Confirmação de pagamento é manual:** confira o Pix na sua conta antes de liberar o código.
-7. **Limite conhecido:** o rate limit é em memória (reiniciar o servidor zera) e a checagem de origem aceita requisições sem `Origin` (clientes que não são navegador) — por isso o `Content-Type: application/json` obrigatório é a barreira extra para CSRF.
+3. **`ACCESS_CODE` definido e forte:** o cadastro é **fail-closed** — sem `ACCESS_CODE` (e sem `ALLOW_OPEN_SIGNUP=1`) ninguém cria conta; com `ACCESS_CODE`, o formulário “Criar conta” exige o código, que é comparado em tempo constante. Só quem pagou deve receber o código; se vazar, troque a variável e reinicie.
+4. **`SESSION_SECRET` longo/aleatório** e **`SEED_DEMO=off`**: a conta demo tem senha pública (`demo1234`). Em produção, desligue ou apague.
+5. **`DATA_DIR` com backup:** o backup diário local (14 dias em `<DATA_DIR>/backups/`) não protege contra perda do servidor. Ative o backup do cPanel (JetBackup/Backup Wizard) ou baixe os backups periodicamente.
+6. **Proteção de rede:** não há WAF/CDN nem 2FA no painel. Colocar o domínio atrás do Cloudflare (proxy laranja) ajuda contra DDoS/varredura; o IP do cPanel deve ser restrito se possível.
+7. **Confirmação de pagamento é manual:** confira o Pix na sua conta antes de liberar o código.
+8. **Limite conhecido:** o rate limit é em memória (reiniciar o servidor zera) e a checagem de origem aceita requisições sem `Origin` (clientes que não são navegador) — por isso o `Content-Type: application/json` obrigatório é a barreira extra para CSRF.
 
 Se um dia o volume crescer: coloque Cloudflare na frente, migre o banco para SQLite/Postgres, use senha de app/e-mail transacional para reset e ative 2FA no cPanel.
