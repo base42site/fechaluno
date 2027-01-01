@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Painel — FechaAluno</title>
+  <meta name="description" content="Painel do FechaAluno: organiza seus leads, lembra os follow-ups e gera o Pix da mensalidade.">
+  <meta name="theme-color" content="#f5f2eb">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a0e0c'/%3E%3Ctext x='32' y='45' text-anchor='middle' font-family='Arial Black,Arial' font-size='34' font-weight='900' fill='%23c9f73a'%3EF%3C/text%3E%3C/svg%3E">
+</head>
+<body class="app-body">
+  <a class="skip-link" href="#appView">Ir para o painel</a>
+
+  <!-- ===== Login / cadastro ===== -->
+  <div class="auth-screen" id="authScreen">
+    <div class="auth-card">
+      <a class="auth-logo" href="/">FECHA<span>ALUNO</span>.</a>
+      <div class="auth-tabs" role="tablist">
+        <button id="tabLogin" class="active" type="button" role="tab" aria-selected="true">Entrar</button>
+        <button id="tabSignup" type="button" role="tab" aria-selected="false">Criar conta</button>
+      </div>
+      <h1 id="authTitle">Bem-vindo de volta</h1>
+      <p class="auth-sub" id="authSub">Entre para ver quem precisa de resposta hoje.</p>
+      <div class="form-error" id="authError" role="alert"></div>
+
+      <form id="loginForm" novalidate>
+        <div class="field">
+          <label for="loginEmail">E-mail</label>
+          <input class="input" id="loginEmail" type="email" autocomplete="email" placeholder="voce@email.com" required>
+        </div>
+        <div class="field">
+          <label for="loginPass">Senha</label>
+          <input class="input" id="loginPass" type="password" autocomplete="current-password" placeholder="Sua senha" required>
+        </div>
+        <button class="btn btn-ink btn-block" type="submit" id="loginBtn">Entrar</button>
+      </form>
+
+      <form id="signupForm" hidden novalidate>
+        <div class="field">
+          <label for="suName">Seu nome</label>
+          <input class="input" id="suName" autocomplete="name" maxlength="80" placeholder="Ex.: Rafa Souza" required>
+        </div>
+        <div class="field">
+          <label for="suEmail">E-mail</label>
+          <input class="input" id="suEmail" type="email" autocomplete="email" placeholder="voce@email.com" required>
+        </div>
+        <div class="field">
+          <label for="suPass">Senha <span class="hint">mínimo 6 caracteres</span></label>
+          <input class="input" id="suPass" type="password" autocomplete="new-password" placeholder="Crie uma senha" required>
+        </div>
+        <div class="field" id="suCodeField" hidden>
+          <label for="suCode">Código de acesso</label>
+          <input class="input" id="suCode" autocomplete="one-time-code" maxlength="60" placeholder="Código que você recebeu após o pagamento">
+          <span class="hint">Enviamos no e-mail ou WhatsApp que você usou na compra.</span>
+        </div>
+        <button class="btn btn-ink btn-block" type="submit" id="signupBtn">Criar minha conta</button>
+      </form>
+
+      <p class="auth-foot">Ainda não tem acesso? <a href="/#preco">Ver o plano de fundador</a></p>
+    </div>
+  </div>
+
+  <!-- ===== Painel ===== -->
+  <div class="app" id="appView" hidden>
+    <header class="appbar">
+      <a class="logo" href="/" aria-label="FechaAluno"><b>FECHA</b><span>ALUNO</span>.</a>
+      <div class="appbar-right">
+        <span class="appbar-user" id="userName"></span>
+        <button class="icon-btn" id="btnSettings" type="button" title="Configurações" aria-label="Configurações">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+        <button class="icon-btn" id="btnLogout" type="button" title="Sair" aria-label="Sair">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <section class="app-hero">
+      <div>
+        <h1 id="greeting">Olá</h1>
+        <p id="greetingSub">Veja quem está esperando resposta.</p>
+      </div>
+    </section>
+
+    <div class="stats" id="stats" aria-label="Resumo do funil"></div>
+
+    <div class="link-box">
+      <span class="txt" id="captureLinkWrap">Seu link de captação: <b id="captureLink"></b></span>
+      <button class="btn btn-ink btn-sm" id="btnCopyLink" type="button">Copiar link</button>
+    </div>
+
+    <section class="today-card" id="todayCard" aria-label="Fila de hoje"></section>
+
+    <div class="section-title">
+      <h2>Seus leads</h2>
+    </div>
+    <div class="funnel-tabs" id="funnelTabs" role="tablist" aria-label="Filtrar por etapa"></div>
+    <div class="leads" id="leads"></div>
+  </div>
+
+  <button class="fab" id="fabNew" type="button" hidden>
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+    Novo lead
+  </button>
+
+  <!-- ===== Modal: lead ===== -->
+  <div class="overlay" id="leadOverlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="leadModalTitle">
+      <div class="modal-head">
+        <h2 id="leadModalTitle">Novo lead</h2>
+        <button class="modal-close" type="button" data-close="leadOverlay" aria-label="Fechar">×</button>
+      </div>
+      <div class="form-error" id="leadError" role="alert"></div>
+      <form id="leadForm" novalidate>
+        <input type="hidden" id="leadId">
+        <div class="form-row">
+          <div class="field">
+            <label for="leadName">Nome *</label>
+            <input class="input" id="leadName" maxlength="80" placeholder="Ex.: Marina Alves" required>
+          </div>
+          <div class="field">
+            <label for="leadPhone">WhatsApp</label>
+            <input class="input" id="leadPhone" inputmode="tel" maxlength="30" placeholder="(11) 99999-0000">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="field">
+            <label for="leadGoal">Objetivo</label>
+            <select class="select" id="leadGoal">
+              <option value="">Selecione</option>
+              <option>Emagrecer</option>
+              <option>Ganhar massa</option>
+              <option>Condicionamento</option>
+              <option>Saúde / dor</option>
+              <option>Voltando a treinar</option>
+              <option>Outro</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="leadValue">Mensalidade (R$)</label>
+            <input class="input" id="leadValue" inputmode="decimal" placeholder="350">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="field">
+            <label for="leadStage">Etapa</label>
+            <select class="select" id="leadStage">
+              <option value="novo">Novo</option>
+              <option value="em_contato">Em contato</option>
+              <option value="avaliacao">Avaliação marcada</option>
+              <option value="matriculado">Matriculado</option>
+              <option value="perdido">Perdido</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="leadSource">Origem</label>
+            <select class="select" id="leadSource">
+              <option>Instagram</option>
+              <option>Link da bio</option>
+              <option>WhatsApp</option>
+              <option>Indicação</option>
+              <option>Presencial</option>
+              <option>Outro</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="leadNote">Anotações</label>
+          <textarea class="textarea" id="leadNote" maxlength="600" placeholder="Lesão, horário que prefere, o que combinou, objeção de preço..."></textarea>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-ink" type="submit" id="leadSaveBtn" style="flex:1">Salvar lead</button>
+          <button class="btn btn-danger" type="button" id="btnDeleteLead" hidden>Excluir</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===== Modal: Pix ===== -->
+  <div class="overlay" id="pixOverlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="pixTitle">
+      <div class="modal-head">
+        <h2 id="pixTitle">Cobrar com Pix</h2>
+        <button class="modal-close" type="button" data-close="pixOverlay" aria-label="Fechar">×</button>
+      </div>
+      <p class="pix-hint" id="pixWho"></p>
+      <div class="field">
+        <label for="pixAmount">Valor (R$)</label>
+        <input class="input" id="pixAmount" inputmode="decimal" placeholder="Ex.: 350">
+      </div>
+      <div class="pix-qr" id="pixQrWrap">
+        <img id="pixQr" alt="QR Code do Pix" hidden>
+        <span id="pixQrMsg" class="pix-inline-msg">Informe um valor para gerar o Pix.</span>
+      </div>
+      <label class="pix-label" for="pixCode">Pix copia e cola</label>
+      <textarea class="pix-code" id="pixCode" readonly spellcheck="false"></textarea>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-ink" id="btnCopyPix" type="button" style="flex:1">Copiar código</button>
+        <a class="btn btn-lime" id="btnPixWhats" target="_blank" rel="noopener">Enviar no WhatsApp</a>
+      </div>
+      <p class="pix-hint" style="margin-top:14px;margin-bottom:0">O dinheiro cai direto na sua chave Pix, sem taxa nossa. Seus dados de recebimento ficam em <button class="linklike" id="btnPixSettings" type="button">configurações</button>.</p>
+    </div>
+  </div>
+
+  <!-- ===== Modal: configurações ===== -->
+  <div class="overlay" id="settingsOverlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="modal-head">
+        <h2 id="settingsTitle">Configurações</h2>
+        <button class="modal-close" type="button" data-close="settingsOverlay" aria-label="Fechar">×</button>
+      </div>
+      <div class="form-error" id="settingsError" role="alert"></div>
+      <form id="settingsForm" novalidate>
+        <div class="field">
+          <label for="setName">Seu nome</label>
+          <input class="input" id="setName" maxlength="80" required>
+        </div>
+        <div class="field">
+          <label for="setSlug">Link de captação</label>
+          <div class="slug-row">
+            <span>/c/</span>
+            <input class="input" id="setSlug" maxlength="28" placeholder="rafa-personal" autocapitalize="none" spellcheck="false">
+          </div>
+          <span class="hint">Só letras minúsculas, números e hífen. É o link que você coloca na bio.</span>
+        </div>
+        <div class="field">
+          <label for="setWa">Seu WhatsApp</label>
+          <input class="input" id="setWa" inputmode="tel" maxlength="30" placeholder="(11) 99999-0000">
+        </div>
+        <div class="field">
+          <label for="setPixKey">Chave Pix</label>
+          <input class="input" id="setPixKey" maxlength="120" placeholder="CPF, e-mail, celular ou chave aleatória">
+          <span class="hint">É para onde o aluno paga. Pode ser a sua chave pessoal.</span>
+        </div>
+        <div class="form-row">
+          <div class="field">
+            <label for="setPixName">Nome do titular</label>
+            <input class="input" id="setPixName" maxlength="60" placeholder="Como está na conta">
+          </div>
+          <div class="field">
+            <label for="setCity">Cidade</label>
+            <input class="input" id="setCity" maxlength="40" placeholder="SAO PAULO">
+          </div>
+        </div>
+        <button class="btn btn-ink btn-block" type="submit" id="settingsSaveBtn">Salvar configurações</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

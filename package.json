@@ -1,0 +1,13 @@
+{
+  "name": "fechaaluno",
+  "version": "1.0.0",
+  "private": true,
+  "description": "FechaAluno - painel de vendas para personal trainers (MVP)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

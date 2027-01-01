@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quero treinar</title>
+  <meta name="description" content="Preencha em 20 segundos e o seu personal te chama no WhatsApp.">
+  <meta name="theme-color" content="#0a0e0c">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a0e0c'/%3E%3Ctext x='32' y='45' text-anchor='middle' font-family='Arial Black,Arial' font-size='34' font-weight='900' fill='%23c9f73a'%3EF%3C/text%3E%3C/svg%3E">
+</head>
+<body class="capture-body">
+  <main class="capture">
+    <div class="capture-brand" id="brandLine">Quero treinar</div>
+    <h1 id="capTitle">Bora começar a <em>treinar</em>?</h1>
+    <p class="capture-sub" id="capSub">Preencha em 20 segundos. Seu personal te chama no WhatsApp.</p>
+
+    <div class="capture-card">
+      <div class="form-error" id="capError" role="alert"></div>
+
+      <form id="capForm" novalidate>
+        <div class="field">
+          <label for="capName">Seu nome</label>
+          <input class="input" id="capName" autocomplete="name" maxlength="80" placeholder="Como você se chama" required>
+        </div>
+        <div class="field">
+          <label for="capPhone">Seu WhatsApp</label>
+          <input class="input" id="capPhone" type="tel" inputmode="tel" autocomplete="tel" maxlength="30" placeholder="(11) 99999-0000" required>
+        </div>
+        <div class="field">
+          <label for="capGoal">Qual seu objetivo?</label>
+          <select class="select" id="capGoal" required>
+            <option value="">Selecione</option>
+            <option>Emagrecer</option>
+            <option>Ganhar massa</option>
+            <option>Condicionamento</option>
+            <option>Saúde / dor</option>
+            <option>Voltando a treinar</option>
+            <option>Outro</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="capNote">Quer contar mais alguma coisa? <span class="hint">(opcional)</span></label>
+          <textarea class="textarea" id="capNote" maxlength="400" placeholder="Horário que prefere, lesão, experiência com treino..."></textarea>
+        </div>
+        <button class="btn btn-ink btn-block" id="capBtn" type="submit">Quero treinar</button>
+      </form>
+
+      <div class="capture-success" id="capSuccess" hidden>
+        <div class="big" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+        </div>
+        <h2 id="capSuccessTitle">Recebido!</h2>
+        <p id="capSuccessText"></p>
+        <a class="btn btn-lime btn-block wa-link" id="capWa" target="_blank" rel="noopener" hidden>Adiantar no WhatsApp</a>
+      </div>
+
+      <div class="capture-broken" id="capBroken" hidden>
+        <h2 style="font-family:var(--font-display);text-transform:uppercase;font-weight:400;font-size:1.8rem;line-height:1.05;margin-bottom:8px">Esse link não existe</h2>
+        <p style="color:var(--muted);font-size:.95rem">Confira se o endereço está certo ou peça um link novo para o seu personal.</p>
+      </div>
+    </div>
+
+    <p class="capture-foot">Feito com <a href="/">FechaAluno</a></p>
+  </main>
+
+  <script src="/captar.js"></script>
+</body>
+</html>
